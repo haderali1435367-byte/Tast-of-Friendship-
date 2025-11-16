@@ -1,0 +1,242 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Taste of Friendship</title>
+<style>
+body{font-family:Arial;margin:0;background:#fff}
+header{background:#0ca786;color:#fff;padding:14px;text-align:center}
+.container{padding:12px;max-width:980px;margin:0 auto}
+.tabs{margin-bottom:12px}
+.tabbtn{padding:8px 12px;border-radius:8px;border:1px solid #ddd;background:#f7f7f7;margin-right:6px;cursor:pointer}
+.item{border:1px solid #e6e6e6;padding:10px;margin:6px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+.btn{padding:8px 10px;background:#0ca786;color:#fff;border:0;border-radius:8px;cursor:pointer}
+.cart{border:1px solid #eee;padding:12px;border-radius:8px;margin-top:12px}
+.deal{border:1px dashed #e0e0e0;padding:8px;border-radius:8px;margin:6px 0;display:flex;justify-content:space-between;align-items:center}
+.small{font-size:13px;color:#666}
+@media (max-width:700px){ .item{flex-direction:column;align-items:flex-start} .tabs{display:flex;flex-wrap:wrap} }
+
+/* PRINT: only print #printArea */
+@media print{
+  body *{visibility:hidden!important;display:none!important;}
+  #printArea, #printArea *{visibility:visible!important;display:block!important;}
+  #printArea{position:absolute;top:0;left:0;width:100%;padding:8px;background:#fff;}
+}
+</style>
+</head>
+<body>
+<header><h1>Taste of Friendship</h1></header>
+<div class="container">
+  <div class="tabs">
+    <button class="tabbtn" onclick="showTab('bbq')">BBQ Items</button>
+    <button class="tabbtn" onclick="showTab('rolls')">Paratha / Rolls</button>
+    <button class="tabbtn" onclick="showTab('deals')">Special Deals</button>
+  </div>
+
+  <div id="content"></div>
+
+  <div class="cart" id="cartBox">
+    <h3>Cart</h3>
+    <div id="cartList" class="small">Cart is empty</div>
+    <div style="margin-top:8px" class="small">Total: Rs <strong id="total">0</strong></div>
+    <div style="margin-top:8px" class="small">Note: <input id="note" placeholder="optional note" style="width:60%"></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="clearCart()">Clear</button>
+      <button class="btn" onclick="printDouble()">Print Bill (2 copies on PC)</button>
+      <button class="btn" onclick="wa()">Send Order (WhatsApp)</button>
+      <a class="small" href="https://whatsapp.com/channel/0029VbAth0iK0IBnJVCfVm17" target="_blank" style="align-self:center">WhatsApp Channel</a>
+    </div>
+  </div>
+</div>
+
+<!-- hidden print area -->
+<div id="printArea" style="display:none"></div>
+
+<script>
+const ADMIN_PWD = "03231518820";
+const WA_NUMBER = "923234279560"; // international format without +
+
+/* Full menu data (confirmed) */
+const BBQ = [
+  ["Haryali Chest Piece",420],["Haryali Leg Piece",400],["Malai Chest Piece",440],["Malai Leg Piece",420],
+  ["Chest Piece",380],["Leg Piece",340],["Tikka Boti",150],["Malai Tikka",200],["Tahi Tikka",250],
+  ["Haryali Tikka",170],["Chesse Tikka",200],["Chicken Rashmi Kabab",140]
+];
+
+const ROLLS = [
+  ["Special Shapata Roll",350],["Chesse Shapata Roll",400],["Creamy Shapata Roll",380],
+  ["Creamy Chesse Shapata Roll",450],["Achari Shapata Roll",370],["Achari Chesse Shapata Roll",400],
+  ["Peri Peri Shapata Roll",380],["Chesse Peri Peri Shapata Roll",450],["Malai Boti Paratha Roll",300],
+  ["Chesse Malai Boti Paratha Roll",380],["Mayo Garlic Paratha Roll",370],["Barbique Paratha Roll",300],
+  ["Chesse Barbique Paratha Roll",370],["Kabab Paratha Roll",250],["Chesse Kabab Paratha Roll",300],
+  ["Puri Paratha",70]
+];
+
+/* Deals: stored in localStorage keys tof_d1, tof_d2, tof_d3 */
+let deals1 = JSON.parse(localStorage.getItem('tof_d1') || '[]');
+let deals2 = JSON.parse(localStorage.getItem('tof_d2') || '[]');
+let deals3 = JSON.parse(localStorage.getItem('tof_d3') || '[]');
+
+let cart = {};
+
+/* UI rendering */
+function showTab(t){
+  if(t==='bbq') renderMenu(BBQ);
+  else if(t==='rolls') renderMenu(ROLLS);
+  else renderDeals();
+}
+function renderMenu(list){
+  const area = document.getElementById('content');
+  let html = '<div>';
+  list.forEach((it, i)=>{
+    html += `<div class="item"><div><strong>${it[0]}</strong><div class="small">Rs ${it[1]}</div></div>
+             <div><input id="q_${i}" type="number" value="1" min="1" style="width:60px;margin-right:6px"><button class="btn" onclick="addFromList('${escapeJS(it[0])}',${it[1]}, 'q_${i}')">Add</button></div></div>`;
+  });
+  html += '</div>';
+  area.innerHTML = html;
+}
+function renderDeals(){
+  const area = document.getElementById('content');
+  let html = '';
+  html += '<h3>Deals Section 1</h3>';
+  if(deals1.length===0) html += '<div class="small">No deals.</div>';
+  deals1.forEach((d,i)=> html += dealHTML(d,1,i));
+  html += `<div style="margin-top:6px"><button class="btn" onclick="adminAdd(1)">Admin Add (Sec 1)</button></div><hr>`;
+
+  html += '<h3>Deals Section 2</h3>';
+  if(deals2.length===0) html += '<div class="small">No deals.</div>';
+  deals2.forEach((d,i)=> html += dealHTML(d,2,i));
+  html += `<div style="margin-top:6px"><button class="btn" onclick="adminAdd(2)">Admin Add (Sec 2)</button></div><hr>`;
+
+  html += '<h3>Deals Section 3</h3>';
+  if(deals3.length===0) html += '<div class="small">No deals.</div>';
+  deals3.forEach((d,i)=> html += dealHTML(d,3,i));
+  html += `<div style="margin-top:6px"><button class="btn" onclick="adminAdd(3)">Admin Add (Sec 3)</button></div>`;
+
+  area.innerHTML = html;
+}
+function dealHTML(d,sec,i){
+  const items = (d.items||[]).join(', ');
+  return `<div class="deal"><div><strong>${escapeHTML(d.name)}</strong><div class="small">Rs ${d.price} • ${escapeHTML(items)}</div></div>
+          <div><input id="dq_${sec}_${i}" type="number" value="1" min="1" style="width:60px;margin-right:6px"><button class="btn" onclick="orderDeal(${sec},${i}, 'dq_${sec}_${i}')">Order</button></div></div>`;
+}
+
+/* Cart functions */
+function addFromList(name, price, qtyId){
+  const q = Number(document.getElementById(qtyId).value) || 1;
+  if(!cart[name]) cart[name] = {price: price, qty:0};
+  cart[name].qty += q;
+  updateCart();
+}
+function orderDeal(sec,i, qtyId){
+  const q = Number(document.getElementById(qtyId).value) || 1;
+  const d = (sec===1?deals1:sec===2?deals2:deals3)[i];
+  if(!d) return alert('Deal not found');
+  // add items from deal (if present)
+  (d.items||[]).forEach(it=>{
+    if(!cart[it]) cart[it] = {price: findPrice(it), qty:0};
+    cart[it].qty += q;
+  });
+  // add deal line as separate
+  const dLabel = d.name + ' (Deal)';
+  if(!cart[dLabel]) cart[dLabel] = {price: d.price, qty:0};
+  cart[dLabel].qty += q;
+  updateCart();
+}
+
+function findPrice(name){
+  for(const a of BBQ) if(a[0]===name) return a[1];
+  for(const a of ROLLS) if(a[0]===name) return a[1];
+  return 0;
+}
+
+function updateCart(){
+  const box = document.getElementById('cartList');
+  box.innerHTML = '';
+  let total = 0;
+  const keys = Object.keys(cart);
+  if(keys.length===0){ box.innerHTML = 'Cart is empty'; document.getElementById('total').innerText = '0'; return; }
+  keys.forEach(k=>{
+    const it = cart[k];
+    const sub = it.price * it.qty;
+    total += sub;
+    const row = document.createElement('div');
+    row.innerHTML = `<div><strong>${escapeHTML(k)}</strong><div class="small">Rs ${it.price} × ${it.qty} = Rs ${sub}</div></div>`;
+    const controls = document.createElement('div');
+    controls.style.marginTop='6px';
+    controls.innerHTML = `<button class="btn" onclick="changeQty('${escapeJS(k)}',1)">+</button> <button class="btn" onclick="changeQty('${escapeJS(k)}',-1)">-</button> <button class="btn" onclick="removeItem('${escapeJS(k)}')">Remove</button>`;
+    row.appendChild(controls);
+    box.appendChild(row);
+  });
+  document.getElementById('total').innerText = total;
+}
+function changeQty(name, delta){
+  if(!cart[name]) return;
+  cart[name].qty += delta;
+  if(cart[name].qty<=0) delete cart[name];
+  updateCart();
+}
+function removeItem(name){
+  delete cart[name];
+  updateCart();
+}
+function clearCart(){ cart={}; updateCart(); }
+
+/* Print functions (single bill for mobile; double for PC if allowed) */
+function billHtml(copy){
+  const now = new Date();
+  let html = `<h2>Taste of Friendship</h2>Phone: 03234279560<br>Date: ${now.toLocaleString()}<hr>`;
+  let total = 0;
+  for(const k in cart){
+    const it = cart[k];
+    html += `${escapeHTML(k)} x${it.qty} = Rs${it.price*it.qty}<br>`;
+    total += it.price*it.qty;
+  }
+  html += `<hr><h3>Total: Rs ${total}</h3><div style="margin-top:8px">${escapeHTML(document.getElementById('note').value||'')}</div><br><b>${escapeHTML(copy)}</b>`;
+  return {html, total};
+}
+function printOnce(copy){ const area = document.getElementById('printArea'); const obj = billHtml(copy); area.innerHTML = obj.html; area.style.display='block'; window.print(); area.style.display='none'; }
+function printDouble(){ printOnce('SHOP COPY'); setTimeout(()=>printOnce('CUSTOMER COPY'),1200); }
+
+/* WhatsApp: send full items + total */
+function wa(){
+  let total = 0;
+  let msg = 'Taste of Friendship - Order\n\n';
+  for(const k in cart){
+    const it = cart[k];
+    const sub = it.price * it.qty;
+    msg += `${k} x${it.qty} = Rs ${sub}\n`;
+    total += sub;
+  }
+  msg += '\n--------------------\n';
+  msg += `Total Bill: Rs ${total}\n`;
+  msg += '--------------------\n';
+  msg += 'Note: ' + (document.getElementById('note').value || '') + '\n';
+  window.open('https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg), '_blank');
+}
+
+/* Admin: add deals (password protected) */
+function adminAdd(sec){
+  const p = prompt('Admin password:');
+  if(p !== ADMIN_PWD){ alert('Wrong password'); return; }
+  const name = prompt('Deal name:');
+  const price = Number(prompt('Deal price:')) || 0;
+  const items = (prompt('Items for this deal (comma separated):') || '').split(',').map(s=>s.trim()).filter(Boolean);
+  const target = sec===1?deals1:sec===2?deals2:deals3;
+  target.push({name, price, items});
+  localStorage.setItem('tof_d'+sec, JSON.stringify(target));
+  renderDeals();
+}
+
+/* helper escaping */
+function escapeHTML(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function escapeJS(s){ return String(s).replace(/'/g, "\\'"); }
+
+/* initial */
+showTab('bbq');
+updateCart();
+renderDeals();
+</script>
+</body>
+</html>
